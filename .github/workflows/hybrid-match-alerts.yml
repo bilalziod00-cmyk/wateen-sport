@@ -44,7 +44,7 @@ jobs:
           fi
 
       - name: Authenticate to Google Cloud via OIDC
-        if: steps.preflight.outputs.oidc_ready == 'true'
+        if:if: steps.preflight.outputs.oidc_ready == 'true'
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
