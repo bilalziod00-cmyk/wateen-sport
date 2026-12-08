@@ -44,9 +44,9 @@ jobs:
         if: steps.preflight.outputs.oidc_ready == 'true'
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Verify Google Cloud Project Access
+            - name: Verify Firestore Read Access
         if: steps.preflight.outputs.oidc_ready == 'true'
         run: |
-          gcloud auth list
-          gcloud projects describe wateen-sport-app-b3ce1 \
-            --format="value(projectId)"
+          gcloud firestore databases describe \
+            --database="(default)" \
+            --project="wateen-sport-app-b3ce1"
