@@ -1,9 +1,6 @@
-cd ~/wateen-sport && cat > .github/workflows/hybrid-match-alerts.yml <<'YAML'
 name: Wateen Hybrid Match Alerts (OIDC)
 
 on:
-  schedule:
-    - cron: '*/5 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -82,5 +79,3 @@ jobs:
           WATEEN_ALLOW_LIVE_FCM: ${{ secrets.WATEEN_ALLOW_LIVE_FCM }}
           WATEEN_TEST_FCM_TOKEN_ALLOWLIST: ${{ secrets.WATEEN_TEST_FCM_TOKEN_ALLOWLIST }}
         run: node scripts/run-hybrid-match-alerts.mjs
-YAML
-git diff --check
