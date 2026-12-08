@@ -1,3 +1,4 @@
+
 name: Wateen Hybrid Match Alerts (OIDC)
 
 on:
@@ -26,10 +27,8 @@ jobs:
         run: |
           if [ "$HAS_WIF" = "true" ] && [ "$HAS_SA" = "true" ]; then
             echo "oidc_ready=true" >> "$GITHUB_OUTPUT"
-            echo "OIDC secrets are configured."
           else
             echo "oidc_ready=false" >> "$GITHUB_OUTPUT"
-            echo "OIDC secrets are missing."
             exit 1
           fi
 
@@ -44,7 +43,13 @@ jobs:
         if: steps.preflight.outputs.oidc_ready == 'true'
         uses: google-github-actions/setup-gcloud@v2
 
-            - name: Verify Firestore Read Access
+      - name: Verify Google Cloud Project Access
+        if: steps.preflight.outputs.oidc_ready == 'true'
+        run: |
+          gcloud projects describe wateen-sport-app-b3ce1 \
+            --format="value(projectId)"
+
+      - name: Verify Firestore Read Access
         if: steps.preflight.outputs.oidc_ready == 'true'
         run: |
           gcloud firestore databases describe \
