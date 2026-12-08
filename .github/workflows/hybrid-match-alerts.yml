@@ -1,4 +1,3 @@
-
 name: Wateen Hybrid Match Alerts (OIDC)
 
 on:
@@ -42,9 +41,11 @@ jobs:
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
 
       - name: Setup Google Cloud CLI
+        if: steps.preflight.outputs.oidc_ready == 'true'
         uses: google-github-actions/setup-gcloud@v2
 
       - name: Verify Google Cloud Project Access
+        if: steps.preflight.outputs.oidc_ready == 'true'
         run: |
           gcloud auth list
           gcloud projects describe wateen-sport-app-b3ce1 \
