@@ -1,3 +1,5 @@
+
+cd ~/wateen-sport && cat > .github/workflows/hybrid-match-alerts.yml <<'YAML'
 name: Wateen Hybrid Match Alerts (OIDC)
 
 on:
@@ -21,7 +23,14 @@ jobs:
 
     steps:
       - name: Check OIDC Secrets Readiness (Fail-Closed)
-                  if [ "$HAS_WIF" = "true" ] && [ "$HAS_SA" = "true" ]; then
+        id: preflight
+        env:
+          HAS_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
+          HAS_SA: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL != '' }}
+          HAS_LIVE_FLAG: ${{ secrets.WATEEN_ALLOW_LIVE_FCM == 'true' }}
+          HAS_ALLOWLIST: ${{ secrets.WATEEN_TEST_FCM_TOKEN_ALLOWLIST != '' }}
+        run: |
+          if [ "$HAS_WIF" = "true" ] && [ "$HAS_SA" = "true" ]; then
             echo "oidc_ready=true" >> "$GITHUB_OUTPUT"
             echo "OIDC credentials are configured."
           else
@@ -42,3 +51,40 @@ jobs:
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
+
+      - name: Setup Google Cloud CLI
+        if: steps.preflight.outputs.oidc_ready == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Verify Google Cloud Identity
+        if: steps.preflight.outputs.oidc_ready == 'true'
+        run: |
+          gcloud auth list
+          gcloud projects describe wateen-sport-app-b3ce1 \
+            --format="value(projectId)"
+
+      - name: Checkout repository
+        if: steps.preflight.outputs.live_ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        if: steps.preflight.outputs.live_ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install firebase-admin dependencies
+        if: steps.preflight.outputs.live_ready == 'true'
+        working-directory: firebase/functions
+        run: npm install --omit=dev --no-audit --no-fund
+
+      - name: Run Hybrid Instant Match Alerts Core
+        if: steps.preflight.outputs.live_ready == 'true'
+        env:
+          GCLOUD_PROJECT: wateen-sport-app-b3ce1
+          WATEEN_ALLOW_LIVE_FCM: ${{ secrets.WATEEN_ALLOW_LIVE_FCM }}
+          WATEEN_TEST_FCM_TOKEN_ALLOWLIST: ${{ secrets.WATEEN_TEST_FCM_TOKEN_ALLOWLIST }}
+        run: node scripts/run-hybrid-match-alerts.mjs
+YAML
+
+git diff --check && git diff -- .github/workflows/hybrid-match-alerts.yml
