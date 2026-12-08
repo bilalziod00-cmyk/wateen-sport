@@ -1,0 +1,70 @@
+
+name: Wateen Hybrid Match Alerts (OIDC)
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: wateen-instant-match-alerts
+  cancel-in-progress: false
+
+jobs:
+  run-instant-match-alerts:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check OIDC Secrets Readiness (Fail-Closed)
+        id: preflight
+        env:
+          HAS_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
+          HAS_SA: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL != '' }}
+          HAS_LIVE_FLAG: ${{ secrets.WATEEN_ALLOW_LIVE_FCM == 'true' }}
+          HAS_ALLOWLIST: ${{ secrets.WATEEN_TEST_FCM_TOKEN_ALLOWLIST != '' }}
+        run: |
+          if [ "$HAS_WIF" != "true" ] || [ "$HAS_SA" != "true" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "OIDC/WIF secrets not configured yet — skipping safely (Fail-Closed)."
+          elif [ "$HAS_LIVE_FLAG" != "true" ] || [ "$HAS_ALLOWLIST" != "true" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Live FCM is not enabled — skipping safely (Fail-Closed)."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.preflight.outputs.ready == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        if: steps.preflight.outputs.ready == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Authenticate to Google Cloud via OIDC
+        if: steps.preflight.outputs.ready == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
+
+      - name: Install firebase-admin dependencies
+        if: steps.preflight.outputs.ready == 'true'
+        working-directory: firebase/functions
+        run: npm install --omit=dev --no-audit --no-fund
+
+      - name: Run Hybrid Instant Match Alerts Core
+        if: steps.preflight.outputs.ready == 'true'
+        env:
+          GCLOUD_PROJECT: wateen-sport-app-b3ce1
+          WATEEN_ALLOW_LIVE_FCM: ${{ secrets.WATEEN_ALLOW_LIVE_FCM }}
+          WATEEN_TEST_FCM_TOKEN_ALLOWLIST: ${{ secrets.WATEEN_TEST_FCM_TOKEN_ALLOWLIST }}
+        run: node scripts/run-hybrid-match-alerts.mjs
