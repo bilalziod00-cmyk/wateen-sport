@@ -1,3 +1,4 @@
+
 name: Wateen Hybrid Match Alerts (OIDC)
 
 on:
@@ -8,35 +9,29 @@ permissions:
   id-token: write
 
 concurrency:
-  group: wateen-instant-match-alerts
+  group: wateen-oidc-connectivity-test
   cancel-in-progress: false
 
 jobs:
-  run-instant-match-alerts:
+  test-oidc:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
-      - name: Check OIDC Secrets Readiness (Fail-Closed)
+      - name: Check OIDC Secrets
         id: preflight
         env:
           HAS_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
           HAS_SA: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL != '' }}
-          HAS_LIVE_FLAG: ${{ secrets.WATEEN_ALLOW_LIVE_FCM == 'true' }}
-          HAS_ALLOWLIST: ${{ secrets.WATEEN_TEST_FCM_TOKEN_ALLOWLIST != '' }}
         run: |
           if [ "$HAS_WIF" = "true" ] && [ "$HAS_SA" = "true" ]; then
             echo "oidc_ready=true" >> "$GITHUB_OUTPUT"
+            echo "OIDC secrets are configured."
           else
             echo "oidc_ready=false" >> "$GITHUB_OUTPUT"
-          fi
-
-          if [ "$HAS_WIF" = "true" ] && [ "$HAS_SA" = "true" ] && [ "$HAS_LIVE_FLAG" = "true" ] && [ "$HAS_ALLOWLIST" = "true" ]; then
-            echo "live_ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "live_ready=false" >> "$GITHUB_OUTPUT"
-            echo "Live FCM remains disabled. No notifications will be sent."
+            echo "OIDC secrets are missing."
+            exit 1
           fi
 
       - name: Authenticate to Google Cloud via OIDC
@@ -47,35 +42,10 @@ jobs:
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
 
       - name: Setup Google Cloud CLI
-        if: steps.preflight.outputs.oidc_ready == 'true'
         uses: google-github-actions/setup-gcloud@v2
 
-      - name: Verify Google Cloud Identity
-        if: steps.preflight.outputs.oidc_ready == 'true'
+      - name: Verify Google Cloud Project Access
         run: |
           gcloud auth list
           gcloud projects describe wateen-sport-app-b3ce1 \
             --format="value(projectId)"
-
-      - name: Checkout repository
-        if: steps.preflight.outputs.live_ready == 'true'
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 20
-        if: steps.preflight.outputs.live_ready == 'true'
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install firebase-admin dependencies
-        if: steps.preflight.outputs.live_ready == 'true'
-        working-directory: firebase/functions
-        run: npm install --omit=dev --no-audit --no-fund
-
-      - name: Run Hybrid Instant Match Alerts Core
-        if: steps.preflight.outputs.live_ready == 'true'
-        env:
-          GCLOUD_PROJECT: wateen-sport-app-b3ce1
-          WATEEN_ALLOW_LIVE_FCM: ${{ secrets.WATEEN_ALLOW_LIVE_FCM }}
-          WATEEN_TEST_FCM_TOKEN_ALLOWLIST: ${{ secrets.WATEEN_TEST_FCM_TOKEN_ALLOWLIST }}
-        run: node scripts/run-hybrid-match-alerts.mjs
