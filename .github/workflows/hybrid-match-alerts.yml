@@ -45,7 +45,7 @@ jobs:
             echo "Live FCM remains disabled. No notifications will be sent."
           fi
 
-                  - name: Authenticate to Google Cloud via OIDC
+                  
         if: steps.preflight.outputs.oidc_ready == 'true'
         uses: google-github-actions/auth@v2
         with:
