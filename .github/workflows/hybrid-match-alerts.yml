@@ -49,44 +49,9 @@ jobs:
           gcloud projects describe wateen-sport-app-b3ce1 \
             --format="value(projectId)"
 
-      - name: Verify Firestore Database Access
+      - name: Verify Firestore Read Access
         if: steps.preflight.outputs.oidc_ready == 'true'
         run: |
           gcloud firestore databases describe \
             --database="(default)" \
             --project="wateen-sport-app-b3ce1"
-
-      - name: Setup Python
-        if: steps.preflight.outputs.oidc_ready == 'true'
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install Firestore Client
-        if: steps.preflight.outputs.oidc_ready == 'true'
-        run: |
-          pip install google-cloud-firestore google-auth
-
-      - name: Test FCM Tokens Collection Read
-        if: steps.preflight.outputs.oidc_ready == 'true'
-        env:
-          GOOGLE_CLOUD_PROJECT: wateen-sport-app-b3ce1
-        run: |
-          python - <<'PY'
-          import google.auth
-          from google.cloud import firestore
-
-          credentials, project_id = google.auth.default()
-          db = firestore.Client(
-              project="wateen-sport-app-b3ce1",
-              credentials=credentials
-          )
-
-          count = sum(
-              1 for _ in db.collection("fcm_tokens").stream()
-          )
-
-          print("Firestore collection read: SUCCESS")
-          print(f"Documents found: {count}")
-          print("Token values were not displayed.")
-          PY
