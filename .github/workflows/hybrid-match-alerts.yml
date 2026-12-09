@@ -27,6 +27,7 @@ jobs:
         run: |
           if [ "$HAS_WIF" = "true" ] && [ "$HAS_SA" = "true" ]; then
             echo "oidc_ready=true" >> "$GITHUB_OUTPUT"
+            echo "OIDC secrets are configured."
           else
             echo "oidc_ready=false" >> "$GITHUB_OUTPUT"
             echo "Required OIDC secrets are missing."
