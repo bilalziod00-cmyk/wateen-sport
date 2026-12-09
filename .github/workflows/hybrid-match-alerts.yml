@@ -1,3 +1,61 @@
+
+name: Wateen Hybrid Match Alerts (OIDC)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: wateen-oidc-connectivity-test
+  cancel-in-progress: false
+
+jobs:
+  test-oidc:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check OIDC Secrets
+        id: preflight
+        env:
+          HAS_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
+          HAS_SA: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL != '' }}
+        run: |
+          if [ "$HAS_WIF" = "true" ] && [ "$HAS_SA" = "true" ]; then
+            echo "oidc_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "oidc_ready=false" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud via OIDC
+        if: steps.preflight.outputs.oidc_ready == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL }}
+
+      - name: Setup Google Cloud CLI
+        if: steps.preflight.outputs.oidc_ready == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Verify Google Cloud Project Access
+        if: steps.preflight.outputs.oidc_ready == 'true'
+        run: |
+          gcloud projects describe wateen-sport-app-b3ce1 \
+            --format="value(projectId)"
+
+      - name: Verify Firestore Database Access
+        if: steps.preflight.outputs.oidc_ready == 'true'
+        run: |
+          gcloud firestore databases describe \
+            --database="(default)" \
+            --project="wateen-sport-app-b3ce1"
+
       - name: Setup Python
         if: steps.preflight.outputs.oidc_ready == 'true'
         uses: actions/setup-python@v5
@@ -6,7 +64,8 @@
 
       - name: Install Firestore Client
         if: steps.preflight.outputs.oidc_ready == 'true'
-        run: pip install google-cloud-firestore google-auth
+        run: |
+          pip install google-cloud-firestore google-auth
 
       - name: Test FCM Tokens Collection Read
         if: steps.preflight.outputs.oidc_ready == 'true'
@@ -17,17 +76,17 @@
           import google.auth
           from google.cloud import firestore
 
-          credentials, project = google.auth.default()
+          credentials, project_id = google.auth.default()
           db = firestore.Client(
               project="wateen-sport-app-b3ce1",
               credentials=credentials
           )
 
-          docs = db.collection("fcm_tokens").limit(1).stream()
-          first_doc = next(iter(docs), None)
+          count = sum(
+              1 for _ in db.collection("fcm_tokens").stream()
+          )
 
-          if first_doc:
-              print("SUCCESS: fcm_tokens collection is readable.")
-          else:
-              print("SUCCESS: Collection is readable but currently empty.")
+          print("Firestore collection read: SUCCESS")
+          print(f"Documents found: {count}")
+          print("Token values were not displayed.")
           PY
