@@ -29,40 +29,6 @@ jobs:
             echo "oidc_ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "oidc_ready=false" >> "$GITHUB_OUTPUT"
-            exit 1
-          fi
-
-      
-name: Wateen Hybrid Match Alerts (OIDC)
-
-on:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-  id-token: write
-
-concurrency:
-  group: wateen-oidc-connectivity-test
-  cancel-in-progress: false
-
-jobs:
-  test-oidc:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-
-    steps:
-      - name: Check OIDC Secrets
-        id: preflight
-        env:
-          HAS_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' }}
-          HAS_SA: ${{ secrets.GCP_SERVICE_ACCOUNT_EMAIL != '' }}
-        run: |
-          if [ "$HAS_WIF" = "true" ] && [ "$HAS_SA" = "true" ]; then
-            echo "oidc_ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "oidc_ready=false" >> "$GITHUB_OUTPUT"
             echo "Required OIDC secrets are missing."
             exit 1
           fi
